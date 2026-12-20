@@ -1,0 +1,39 @@
+[package]
+name = "nubo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Unofficial async Rust client for the Cloudflare API: zones, DNS, Workers KV, Tunnels, Access"
+license = "Apache-2.0"
+repository = "https://github.com/happyx94/nubo"
+documentation = "https://docs.rs/nubo"
+readme = "README.md"
+keywords = ["cloudflare", "dns", "api", "client", "async"]
+categories = ["api-bindings", "web-programming::http-client"]
+include = ["src/**", "examples/**", "Cargo.toml", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[features]
+default = ["rustls"]
+## TLS through rustls with the platform certificate verifier.
+rustls = ["reqwest/rustls"]
+## TLS through the system native-tls library (OpenSSL, Secure Transport, SChannel).
+native-tls = ["reqwest/native-tls"]
+
+[dependencies]
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+httpdate = "1"
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "multipart", "http2", "charset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", default-features = false, features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+
+[package.metadata.docs.rs]
+all-features = false
+features = ["rustls"]
