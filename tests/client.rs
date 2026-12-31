@@ -218,6 +218,24 @@ async fn does_not_wait_longer_than_max_wait() {
 }
 
 #[tokio::test]
+async fn huge_retry_after_gives_up_instead_of_panicking() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/zones/z1"))
+        .respond_with(
+            ResponseTemplate::new(429).insert_header("retry-after", "99999999999999999999999"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let e = client(&server).zones().get("z1").await.unwrap_err();
+    assert!(matches!(
+        e,
+        Error::RateLimited { retry_after: Some(d), .. } if d == std::time::Duration::MAX
+    ));
+}
+
+#[tokio::test]
 async fn retry_disabled() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

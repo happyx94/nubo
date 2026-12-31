@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Fix a panic when a 429 carries a `Retry-After` delay too large for `Duration`, such as `99999999999999999999999` or `1e30`. The delay now becomes `Duration::MAX`, so with the default retry policy the client returns `Error::RateLimited` instead of panicking. `retry_after` can therefore be `Duration::MAX`; use `checked_add` before adding it to an `Instant` or `SystemTime`.
+
 ## 0.1.0
 
 First release.

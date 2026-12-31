@@ -30,7 +30,9 @@ pub enum Error {
     /// HTTP 429 that was not retried, or still 429 after all retries.
     #[error("rate limited (HTTP 429){}", match .retry_after { Some(d) => format!(", retry after {}s", d.as_secs()), None => String::new() })]
     RateLimited {
-        /// Parsed `Retry-After` header, if the server sent one.
+        /// Parsed `Retry-After` header, if the server sent one. A delay too
+        /// large to represent is `Duration::MAX`, so use `checked_add` before
+        /// adding it to an `Instant` or `SystemTime`.
         retry_after: Option<Duration>,
         /// Entries from the response's `errors[]` array, if any.
         errors: Vec<ApiError>,

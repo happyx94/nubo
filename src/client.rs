@@ -465,14 +465,19 @@ pub(crate) fn api_error(status: StatusCode, body: &[u8]) -> Error {
 }
 
 /// `Retry-After` as delay-seconds or an HTTP date.
+///
+/// A delay too large for `Duration` becomes `Duration::MAX` instead of
+/// panicking, so the client gives up unless `max_wait` is also `Duration::MAX`.
 fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {
     let v = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();
     if let Ok(secs) = v.parse::<u64>() {
         return Some(Duration::from_secs(secs));
     }
     if let Ok(secs) = v.parse::<f64>() {
-        if secs.is_finite() && secs >= 0.0 {
-            return Some(Duration::from_secs_f64(secs));
+        // False for NaN and negatives. `inf` (e.g. `1e400`) overflows like any
+        // other huge value.
+        if secs >= 0.0 {
+            return Some(Duration::try_from_secs_f64(secs).unwrap_or(Duration::MAX));
         }
     }
     let when = httpdate::parse_http_date(v).ok()?;
@@ -525,6 +530,43 @@ mod tests {
         assert_eq!(parse_retry_after(&h), Some(Duration::ZERO));
         h.insert(RETRY_AFTER, HeaderValue::from_static("soon"));
         assert_eq!(parse_retry_after(&h), None);
+    }
+
+    #[test]
+    fn retry_after_too_big_for_duration_saturates() {
+        let mut h = HeaderMap::new();
+        // More seconds than fit in a u64: the integer parse fails and the
+        // float parse must not overflow `Duration`.
+        h.insert(
+            RETRY_AFTER,
+            HeaderValue::from_static("99999999999999999999999"),
+        );
+        assert_eq!(parse_retry_after(&h), Some(Duration::MAX));
+        h.insert(RETRY_AFTER, HeaderValue::from_static("1e30"));
+        assert_eq!(parse_retry_after(&h), Some(Duration::MAX));
+        h.insert(RETRY_AFTER, HeaderValue::from_static("1e400"));
+        assert_eq!(parse_retry_after(&h), Some(Duration::MAX));
+        h.insert(RETRY_AFTER, HeaderValue::from_static("inf"));
+        assert_eq!(parse_retry_after(&h), Some(Duration::MAX));
+        h.insert(
+            RETRY_AFTER,
+            HeaderValue::from_static("18446744073709551615"),
+        );
+        assert_eq!(parse_retry_after(&h), Some(Duration::from_secs(u64::MAX)));
+        // One past u64::MAX goes through the float parse and saturates.
+        h.insert(
+            RETRY_AFTER,
+            HeaderValue::from_static("18446744073709551616"),
+        );
+        assert_eq!(parse_retry_after(&h), Some(Duration::MAX));
+        h.insert(RETRY_AFTER, HeaderValue::from_static("1.5"));
+        assert_eq!(parse_retry_after(&h), Some(Duration::from_millis(1500)));
+        h.insert(RETRY_AFTER, HeaderValue::from_static("-0"));
+        assert_eq!(parse_retry_after(&h), Some(Duration::ZERO));
+        for bad in ["-1", "NaN", "-inf"] {
+            h.insert(RETRY_AFTER, HeaderValue::from_static(bad));
+            assert_eq!(parse_retry_after(&h), None, "{bad}");
+        }
     }
 
     #[test]
